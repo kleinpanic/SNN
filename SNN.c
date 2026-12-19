@@ -62,6 +62,7 @@ void draw_potential_bar(int row, int col, double potential) {
     int i;
     int filled = (int)((potential / THRESHOLD) * BAR_WIDTH);
     if (filled > BAR_WIDTH) filled = BAR_WIDTH;
+    if (filled < 0) filled = 0;
     mvprintw(row, col, "[");
     for (i = 0; i < BAR_WIDTH; i++) {
         if (i < filled)
@@ -194,16 +195,23 @@ int main(void) {
                     synapses[i].neurotransmitter = NT_INITIAL;
             }
             
-            /* Apply STDP rules based on spike timing differences */
-            int dt_pre_post = synapses[i].last_post_spike - synapses[i].last_pre_spike;
-            if (dt_pre_post > 0 && dt_pre_post < STDP_WINDOW) {
-                double dw = A_PLUS * exp(-((double)dt_pre_post) / TAU_PLUS);
-                synapses[i].weight += dw;
+            /* Apply STDP once per spike pairing: LTP when the post neuron fires
+             * after a recent pre spike, LTD when the pre neuron fires after a
+             * recent post spike. (Applying it every step re-added the same
+             * weight change each ms until the next spike.) */
+            if (fired[post]) {
+                int dt_pre_post = synapses[i].last_post_spike - synapses[i].last_pre_spike;
+                if (dt_pre_post > 0 && dt_pre_post < STDP_WINDOW) {
+                    double dw = A_PLUS * exp(-((double)dt_pre_post) / TAU_PLUS);
+                    synapses[i].weight += dw;
+                }
             }
-            int dt_post_pre = synapses[i].last_pre_spike - synapses[i].last_post_spike;
-            if (dt_post_pre > 0 && dt_post_pre < STDP_WINDOW) {
-                double dw = A_MINUS * exp(-((double)dt_post_pre) / TAU_MINUS);
-                synapses[i].weight += dw;
+            if (fired[pre]) {
+                int dt_post_pre = synapses[i].last_pre_spike - synapses[i].last_post_spike;
+                if (dt_post_pre > 0 && dt_post_pre < STDP_WINDOW) {
+                    double dw = A_MINUS * exp(-((double)dt_post_pre) / TAU_MINUS);
+                    synapses[i].weight += dw;
+                }
             }
             if (synapses[i].weight < 0)
                 synapses[i].weight = 0;
@@ -230,8 +238,8 @@ int main(void) {
             } else {
                 printw("         ");
             }
-            draw_potential_bar(row, 20, neurons[i].potential);
-            mvprintw(row, 42, " V=%.2f, Spikes=%d", neurons[i].potential, neurons[i].spike_count);
+            draw_potential_bar(row, 23, neurons[i].potential);
+            mvprintw(row, 45, " V=%.2f, Spikes=%d", neurons[i].potential, neurons[i].spike_count);
         }
         
         mvprintw(3 + NUM_NEURONS + 1, 0, "Press 'q' to quit early.");

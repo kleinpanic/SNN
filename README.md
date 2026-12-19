@@ -1,100 +1,82 @@
 # Spiking Neural Network Simulation
 
-This project simulates a spiking neural network (SNN) using a terminal-based user interface built with the ncurses library. The simulation incorporates various biological phenomena such as conduction delays, background noise, synaptic plasticity via spike-timing dependent plasticity (STDP), and neurotransmitter dynamics, offering an insightful and interactive exploration of neural behavior.
+[![CI](https://github.com/kleinpanic/SNN/actions/workflows/ci.yml/badge.svg)](https://github.com/kleinpanic/SNN/actions/workflows/ci.yml)
 
-## Dependencies
+A small spiking neural network (SNN) in C with a live terminal UI built on ncurses. Ten leaky integrate-and-fire neurons get scheduled external pulses and random background noise, and talk to each other through randomly wired synapses with conduction delays, neurotransmitter depletion and spike-timing dependent plasticity (STDP). You watch every neuron's membrane potential, firing and refractory state update in the terminal.
 
-To build and run this simulation, you will need:
+## Requirements
 
-- **GCC**: A C compiler that supports C99 (or later).
-- **ncurses Library**: Used for the terminal-based user interface.
-- **Math Library**: Standard math functions (linked via `-lm`), e.g., for the exponential function.
-- **Standard C Libraries**: Such as `stdlib.h`, `stdio.h`, `math.h`, and `time.h` which are typically available on your system.
-
-### Installing Dependencies
-
-On most Linux distributions, you can install ncurses using your package manager. For example:
+- GCC (or any C99 compiler) and `make`
+- ncurses development headers
+- The math library (`-lm`, part of glibc)
 
 ```bash
-# Debian/Ubuntu:
-sudo apt-get install libncurses5-dev libncursesw5-dev
+# Debian/Ubuntu
+sudo apt-get install libncurses-dev
 
-# Fedora:
+# Fedora
 sudo dnf install ncurses-devel
 ```
 
-### Installation
-
-The provided Makefile automates the compilation process.
-
-1. Compile the Program:
-
-Run the following command in the project directory:
-```bash
-make
-```
-
-This will compile the source file (SNN.c) into an executable (named snn by default).
-
-2. Compile in Debug Mode:
-
-For debugging symbols, use:
+## Build
 
 ```bash
-make debug
+make          # builds ./snn
+make debug    # clean rebuild with -g
+make clean
 ```
 
-3. Run the Simulation:
-
-After compiling, start the simulation by running:
+## Usage
 
 ```bash
-    ./snn
+./snn
 ```
 
-### The Science Behind the Simulation
+The simulation runs for 1000 simulated ms, one step per ms, redrawing every 30 ms of wall time (about 30 seconds in total). It needs a real terminal of at least 80 columns by 24 rows.
 
-This simulation models a simplified biological neural network using the integrate-and-fire model, where each neuron behaves as follows:
+Each neuron gets one row:
 
-* Integration: Neurons accumulate synaptic currents and external inputs over time.
-* Firing: When the membrane potential reaches a predefined threshold, the neuron fires (produces a spike), then resets its potential.
-* Refractory Period: After firing, neurons enter a refractory period during which they cannot fire again, mimicking biological recovery.
-* Leak: The membrane potential decays over time, simulating the natural leakage of charge in neurons.
-* Synaptic Plasticity (STDP): The simulation adjusts the strength of synaptic connections based on the relative timing of spikes, enabling learning-like behavior.
+- `FIRING!` (green) on the step it spikes, `Refractory` (red) while it recovers
+- a `[####      ]` bar filled in proportion to its potential over the threshold
+- `V=` its membrane potential and `Spikes=` its spike count so far
 
-### The Math Behind the Simulation
+Press `q` to stop early. At the end a summary screen lists each neuron's spike count and its external pulse interval; press any key to exit.
 
-Several mathematical concepts form the backbone of this simulation:
+The random seed comes from the clock, so the wiring and noise differ on every run.
 
-* Integrate-and-Fire Dynamics:
-	* Neurons integrate inputs over time.
-        * When the membrane potential VV reaches the threshold (V≥THRESHOLDV≥THRESHOLD), the neuron fires and resets to V=RESET_POTENTIALV=RESET_POTENTIAL.
+## The model
 
-* Exponential Decay:
-        * The potential decays each time step by a factor defined as LEAK_FACTORLEAK_FACTOR, simulating the natural leakage of ions.
+All parameters are `#define`s at the top of `SNN.c`; change them and rebuild.
 
-* Spike-Timing Dependent Plasticity (STDP):
-        * Potentiation (LTP): When the pre-synaptic neuron fires shortly before the post-synaptic neuron:
-Δw=A+⋅e−Δtτ+
-Δw=A+​⋅e−τ+​Δt​
-* Depression (LTD): When the post-synaptic neuron fires shortly before the pre-synaptic neuron:
-Δw=A−⋅e−Δtτ−
-Δw=A−​⋅e−τ−​Δt​
-        * These adjustments allow synapses to strengthen or weaken based on the timing of neuronal activity.
+**Neurons** (10, discrete-time leaky integrate-and-fire, 1 ms step)
 
-* Conduction Delays:
-	* Synaptic delays are incorporated to simulate the finite speed of neural signal propagation.
+| Parameter | Value |
+|---|---|
+| Threshold | 1.0 |
+| Reset potential | 0.0 |
+| Refractory period | 5 ms (inputs are ignored while refractory) |
+| Leak | potential × 0.95 every step it does not fire |
 
-* Noise:
-	* Random background noise mimics the inherent variability observed in biological neural networks.
+Each step a neuron adds its delayed synaptic input, its external pulse and any noise, then fires if its potential is at or above threshold and it is not refractory. Firing resets the potential and starts the refractory period.
 
-### Why It’s Cool
+**Inputs**
 
-	* Real-Time Visualization: The ncurses-driven UI offers a dynamic, real-time view of neuronal activity directly in the terminal.
-	* Biologically Inspired: This simulation provides an accessible model of how real neurons communicate, learn, and adapt through STDP.
-	* Educational Value: It serves as a hands-on tool for understanding neural dynamics, integration, and the effect of synaptic plasticity.
-	* Customizability: With easily adjustable parameters and modular code, you can experiment with various aspects of neural behavior or extend the simulation to more complex models.
-	* Interactive Experience: Watch how neurons fire, how potentials evolve, and how synaptic weights change over time, all in a terminal-based environment.
+- External pulses: +1.0 (enough to fire on its own) every N ms, with N = 100, 90, 110, 80, 120, 70, 130, 60, 140, 50 ms for neurons 0 to 9.
+- Noise: each neuron has a 5% chance each ms of a +0.2 pulse.
 
-Enjoy exploring the fascinating dynamics of spiking neural networks!
+**Synapses** (20, random pre → post pairs, no self-connections)
 
+- Initial weight uniform in 0 to 0.5, clamped to 0 to 1.
+- Conduction delay of 1 to 5 ms, held in a circular delay buffer.
+- Delivered current = weight × available neurotransmitter. A spike uses up all the neurotransmitter; it recovers by 0.01 per ms (full again after about 100 ms).
+
+**STDP** (pair-based, nearest spikes, applied once when a spike happens)
+
+- Post fires Δt ms after pre (0 < Δt < 50): Δw = 0.01 · e^(−Δt/20)
+- Pre fires Δt ms after post (0 < Δt < 50): Δw = −0.012 · e^(−Δt/20)
+
+STDP uses the times the neurons fire, not the delayed arrival times. Weights are not shown in the UI.
+
+## License
+
+GPL-3.0. See [LICENSE](LICENSE).

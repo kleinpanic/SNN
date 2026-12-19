@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ncurses
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libncurses-dev
+
+      - name: Build (warnings as errors)
+        run: make CFLAGS="-Wall -Wextra -std=c99 -pedantic -O2 -Werror"
+
+      - name: Build with sanitizers
+        run: gcc -std=c99 -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra -Werror -o snn_san SNN.c -lncurses -lm
+
+      - name: Smoke run in a pseudo-terminal
+        # The program is an ncurses TUI: run it under `script` to give it a
+        # terminal, let it simulate for a few seconds, press q to stop early,
+        # then any key to leave the summary screen.
+        env:
+          TERM: xterm
+        run: |
+          (sleep 4; printf q; sleep 1; printf x) | timeout 30 script -qefc ./snn_san /dev/null > run.log 2>&1
+          grep -aq "Simulation Complete" run.log
+          if grep -aE "runtime error|AddressSanitizer" run.log; then exit 1; fi
